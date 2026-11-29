@@ -7,8 +7,9 @@ which ones the public sees. Every app is self-contained: installing, editing or
 removing one cannot affect any other. The owner never touches code, hosting,
 schemas or security.
 
-**Status.** A Next.js + Supabase app with its own login. It is **not deployed**
-(there is no Vercel project for it) and it needs a Supabase project, so no
+**Status.** A Next.js + Supabase app with its own login. It has a Vercel
+project (one Production deploy, Sep 27, 2026; pull requests get preview builds),
+but nothing shows it in use, and it needs a Supabase project, so no
 screenshot is included: a real one would need a live database, and a mocked one
 would show something that does not exist. Its pages are `/` , `/login`,
 `/signup`, `/dashboard` (your apps), `/dashboard/build` (+ `/describe`, and

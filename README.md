@@ -39,17 +39,21 @@ deployed, it reads and writes its own Supabase project directly
 <!-- branches:start -->
 ## Branches
 
-*Read from GitHub on 2026-09-29. 3 branches.*
+*Read from GitHub on 2026-11-28. 4 branches.*
 
-- **Default branch on GitHub:** `claude/modular-app-ecosystem-7xteeg`. It does **not** yet have this README or the audit fixes; those are on `claude/repo-code-analysis-y4n1k7`, which contains every commit of `claude/modular-app-ecosystem-7xteeg` and more, so it can be fast-forwarded without losing anything.
-- **`claude/repo-code-analysis-y4n1k7`** is where the README audit, the screenshots and the fixes were made.
-- Every other branch is already contained in `claude/repo-code-analysis-y4n1k7`; nothing is only on another branch.
+- **Default branch on GitHub:** `claude/modular-app-ecosystem-7xteeg`, which holds this README. Its latest commit is Sep 29, 2026, 4:28 PM CT.
+- The other branches hold older experiments and the Sept 29 README audit work. The earlier note that the default branch lacked this README is no longer true.
 
-| Branch | Last commit | Not in the work branch | Last commit message |
-| --- | --- | --- | --- |
-| `claude/repo-code-analysis-y4n1k7` (work branch) | 2026-09-29 | - | this README and the audit fixes |
-| `claude/modular-app-ecosystem-7xteeg` (default) | 2026-08-30 | 0 | Make the AI layer modular: any provider, any account's own key |
-| `main` | 2026-08-30 | 0 | Make the AI layer modular: any provider, any account's own key |
+<details><summary>All 4 branches</summary>
+
+| Branch | Last commit | Last commit message |
+| --- | --- | --- |
+| `claude/agent-ecosystem-architecture-nzexu1` | 2026-10-04 | Engine: single-record contracts; the profile app edits business.profile in place |
+| `claude/repo-code-analysis-y4n1k7` | 2026-09-29 | README: default branch now carries the audited README and fixes |
+| `claude/modular-app-ecosystem-7xteeg` (default) | 2026-09-29 | README: branches, refreshed from GitHub |
+| `main` | 2026-08-29 | Make the AI layer modular: any provider, any account's own key |
+
+</details>
 
 <!-- branches:end -->
 

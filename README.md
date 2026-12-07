@@ -1,57 +1,70 @@
-# Modular
+# App-build-  (the "Modular" app store)
 
-A web app store where the apps are **containers, not code**.
+**What it is.** A Next.js 16 + Supabase web app, internally named `modular-app-ecosystem` and titled "Modular": an app store where every app is a **declaration (a manifest), not code**. **What it does.** A user signs up, installs apps (Listings, Link Hub, QR Menu, Song Requests and others), edits them in a generated admin screen, designs a public page at `/u/<handle>`, builds new apps by form or by describing or speaking them to an AI, and has a "My Ghost" panel that talks to a Ghost box through the `gcr-api-clean` relay. **Status: partial, not deployed.** 47 unit tests pass locally; the earlier README states there is no Vercel project and that it needs its own Supabase project, and nothing in the repo contradicts that.
 
-A user signs up, installs the apps they need, edits them directly, and chooses
-which ones the public sees. Every app is self-contained: installing, editing or
-removing one cannot affect any other. The owner never touches code, hosting,
-schemas or security.
+## Where it fits
 
-**Status.** A Next.js + Supabase app with its own login. It is **not deployed**
-(there is no Vercel project for it) and it needs a Supabase project, so no
-screenshot is included: a real one would need a live database, and a mocked one
-would show something that does not exist. Its pages are `/` , `/login`,
-`/signup`, `/dashboard` (your apps), `/dashboard/build` (+ `/describe`, and
-`/dashboard/build/[listingId]` to edit one app), `/dashboard/design`, `/dashboard/store`, `/dashboard/settings/ai`,
-`/dashboard/apps/[installId]`, `/dashboard/ghost` (My Ghost, the second door to a
-Ghost box through the same relay as the business dashboard), `/u/[handle]` and
-`/u/[handle]/[slug]` (public pages) and `/preview`.
-
-**One setting ties it to the rest of Ghost:** `NEXT_PUBLIC_GCR_API_BASE` (the
-relay in `gcr-api-clean`), and for My Ghost to work this app must share
-`gcr-api-clean`'s Supabase project (one login) with an account that owns a
-business there.
-
-It overlaps in purpose with the Store that now lives in `gcr-api-clean` (managed
-from the admin console and shown in `Dashboards-users-`). The two are not
-connected: apps here are `module_listings` rows in its Supabase project, the Store there is
-`store_items` in `cyber check`.
+It is the "VAPPS Store / Studio" idea built as a stand-alone web product (the repo is the earlier of two app-store attempts). It overlaps with the Store that now lives in `gcr-api-clean` (`store_items`); the two are not connected: apps here are `module_listings` rows in this app's own Supabase project. The only live link to the rest of the stack is the My Ghost page (`/dashboard/ghost`, `src/components/ghost/GhostPanel.tsx`): it calls `gcr-api-clean` `/api/nodes`, `/api/nodes/<id>/requests` and polls for the answer, using the signed-in Supabase session as a Bearer token. The box pulls the queued command over its own outbound link and posts the answer back; this app never reaches the box directly. For this to work the app and `gcr-api-clean` must share one Supabase project (one login), and the account must own a business there.
 
 ![Where this repo sits in the whole system](docs/images/where-it-fits.png)
 
-*The diagram draws the Modular app in the cloud next to the API. In fact it is not
-deployed, it reads and writes its own Supabase project directly
-(`src/lib/supabase/`), and it calls `gcr-api-clean` only for My Ghost
-(`src/components/ghost/GhostPanel.tsx`).*
+*The diagram draws the Modular app in the cloud next to the API. In fact it is not deployed, reads and writes its own Supabase project directly (`src/lib/supabase/`), and calls `gcr-api-clean` only for My Ghost.*
 
+## How it works
 
+1. **Manifest contract.** `src/lib/modules/spec.ts` (zod) defines what an app may declare: collections and fields (13 field types), admin screens, public templates (10 templates), settings. Permissions and public read/write flags are derived from what the app does, never declared by the author (`src/lib/modules/derive.ts`).
+2. **Apps are data.** Built-in apps live in `src/modules/<id>/manifest.ts` (action-buttons, faq, gallery, lead-capture, link-hub, listings, qr-menu, social-links, song-request, video) and are turned into SQL seed rows by `scripts/generate-module-seed.ts` (migration `0005`); layouts likewise (`0006`). A user-built app is a `module_listings` row validated by the same `validateDraft` gate.
+3. **Install.** `installs` rows pin the manifest at install time, so later edits or deletion by the author never change a running copy. The store page (`/dashboard/store`) shows a permission prompt before install.
+4. **Runtime.** `src/components/runtime/` builds the owner's admin UI (list, add, edit, reorder, delete, settings) from the manifest; `src/lib/runtime/values.ts` validates every write on the server. Data goes in one generic `records` table.
+5. **Public layer.** `/u/[handle]` stacks the public blocks the owner switched on; `/u/[handle]/[slug]` is a single-block page; templates are in `src/components/public/templates/`. Visitor submissions go through the database function `submit_public_record()` with a salted-hash rate limit (no IP stored).
+6. **Design.** `src/lib/theme/spec.ts` and `src/components/design/` provide a validated theme (6 presets, colours, corners, fonts, etc.), compiled to CSS custom properties. Six layouts ship (Real Estate Agent, Restaurant, DJ and Nightlife, Creator, Trades and Services, Dark Hub) and users can publish their own (`page_templates`).
+7. **Describe it / speak it.** `/dashboard/build/describe` uses the Vercel AI SDK (`src/lib/ai/generate.ts`, `providers.ts`, `resolve-model.ts`) to turn text into an `AiDraft`, then maps it to the normal builder draft (`map-draft.ts`). Voice input uses the browser Web Speech API (`VoiceInput.tsx`). A personal key (Settings, AI) takes priority over a platform env key (`resolve-config.ts`). Generation is limited to 20 per hour per account in the database (`0008`).
+8. **Auth and gating.** `src/proxy.ts` (Next middleware) refreshes the Supabase session and sends logged-out visitors from `/dashboard` to `/login`. No service-role client is used in the code.
 
-<!-- branches:start -->
-## Branches
+## What's inside
 
-*Read from GitHub on 2026-09-29. 3 branches.*
+| Path | Contents |
+|---|---|
+| `src/app/` | Next.js routes: `/`, `/login`, `/signup`, `/preview` (live demo of the public renderer with sample data), `/dashboard` (+ `build`, `build/describe`, `build/[listingId]`, `design`, `store`, `settings/ai`, `apps/[installId]`, `ghost`), `/u/[handle]`, `/u/[handle]/[slug]`, with server actions in `actions.ts` files |
+| `src/components/` | `runtime/` (admin UI from manifests), `public/` (page shell, 10 templates), `design/` (page studio), `build/` (manual builder, describe chat, voice), `settings/` (AI provider form), `ghost/` (My Ghost panel), auth forms, `InstallButton` |
+| `src/lib/modules/` | manifest spec, derive, catalogue (DB reads), templates registry, builtins, field-key |
+| `src/lib/ai/` | provider registry, model resolver, config resolver, draft schema, generate, map-draft |
+| `src/lib/runtime/`, `src/lib/theme/`, `src/lib/demo/`, `src/lib/supabase/` | value validation, embed allowlist (YouTube and Vimeo only), format helpers; theme spec and layouts; sample content; browser/server Supabase clients (anon key) |
+| `src/modules/<id>/manifest.ts` | the 10 built-in apps, declarations only |
+| `supabase/migrations/0001` to `0009` | tables `profiles`, `installs`, `records`, `module_listings`, `public_submission_log`, `page_templates`, `ai_generation_log`, `ai_credentials`; RLS policies; functions `submit_public_record`, `handle_new_user`, `increment_module_installs`, `increment_template_use`, `check_and_log_ai_generation`; seeds for built-in apps and layouts |
+| `supabase/tests/` | `security.sql`, `stub-supabase.sql` (RLS tests as anon and as another user) |
+| `tests/` | 6 test files (ai, builder, design, providers, runtime, plus alias loader helpers) run with Node's built-in test runner |
+| `scripts/` | `generate-module-seed.ts`, `generate-layout-seed.ts`, `db-test.sh` (throwaway Postgres 16 cluster) |
+| `docs/images/where-it-fits.png` | the system diagram |
+| Config | `next.config.mjs`, `tailwind.config.ts`, `postcss.config.mjs`, `tsconfig.json`, `package.json`, `.env.example` |
 
-- **Default branch on GitHub:** `claude/modular-app-ecosystem-7xteeg`. On 2026-09-29 it was fast-forwarded to `claude/repo-code-analysis-y4n1k7`, so it now has this README and the audit fixes; nothing was overwritten (it previously ended at `ab40e35`).
-- **`claude/repo-code-analysis-y4n1k7`** is where the README audit, the screenshots and the fixes were made.
-- Every other branch is already contained in `claude/repo-code-analysis-y4n1k7`; nothing is only on another branch.
+## Run / deploy
 
-| Branch | Last commit | Not in the work branch | Last commit message |
-| --- | --- | --- | --- |
-| `claude/repo-code-analysis-y4n1k7` (work branch) | 2026-09-29 | - | this README and the audit fixes |
-| `claude/modular-app-ecosystem-7xteeg` (default) | 2026-08-30 | 0 | Make the AI layer modular: any provider, any account's own key |
-| `main` | 2026-08-30 | 0 | Make the AI layer modular: any provider, any account's own key |
+```bash
+npm install
+cp .env.example .env.local          # fill in Supabase values
+# apply supabase/migrations/0001 .. 0009 in order (SQL editor or CLI)
+npm run dev                         # Next dev server, default port 3000
+npm test                            # 47 tests
+npm run typecheck && npm run build
+npm run db:test                     # needs local Postgres 16 under /usr/lib/postgresql/16/bin
+npm run seed                        # regenerate seed SQL from manifests
+```
+Env var names: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_GCR_API_BASE` (the relay, My Ghost only), `NEXT_PUBLIC_SITE_URL` (share and QR links); optional platform AI default: `ANTHROPIC_API_KEY`/`ANTHROPIC_MODEL`, `OPENAI_API_KEY`/`OPENAI_MODEL`, `GOOGLE_GENERATIVE_AI_API_KEY`/`GOOGLE_MODEL`, `OPENROUTER_API_KEY`/`OPENROUTER_MODEL`, `CUSTOM_AI_BASE_URL`/`CUSTOM_AI_API_KEY`/`CUSTOM_AI_MODEL`. No Dockerfile or deploy config; it is a plain Next.js app (Vercel would fit but none is configured). I ran `npm ci && npm test`: 47 of 47 pass. I did not run `db:test` or `build`.
 
-<!-- branches:end -->
+## Last month
+
+Only one thing landed on the default branch since 2026-11-07: **2026-11-28, merge of PR #2** (`claude/repo-code-analysis-y4n1k7`), which added the My Ghost page and panel (`GhostPanel.tsx`, `dashboard/ghost/page.tsx`, a nav link in `dashboard/layout.tsx`), the `NEXT_PUBLIC_GCR_API_BASE` entry in `.env.example`, the diagram `docs/images/where-it-fits.png`, and the README rewrite. The same day a `docs/product-readme` branch got two README-only commits. Before that the app code had been unchanged since 2026-09-27 (My Ghost commits) and 2026-08-30 (the foundation, modules as data, designable front end, describe-it builder, modular AI layer). A separate branch `claude/agent-ecosystem-architecture-nzexu1` (last commit 2026-10-05) contains an "Engine" line of work (adapters to `gcr-api-clean`, an `uploadImage` call, a `tags` field type, single-record contracts for the business profile); it is not on `main`.
+
+## Gaps and risks
+
+- Not deployed; needs its own Supabase project, with no screenshot of a live instance.
+- Overlaps with the Store in `gcr-api-clean`; the two are not connected.
+- Published app versions are not actually frozen: `saveModule` (`src/app/dashboard/build/actions.ts`) lets an author edit a published version, so new installs get the edited manifest (the update policy in `0004` only checks the author).
+- Personal AI provider keys are stored as plain text in `public.ai_credentials.api_key` (protected only by row-level security and never sent back to the browser).
+- QR images come from the third-party `api.qrserver.com`, which receives the page URL.
+- Payments, teams, cross-app events and custom-code modules are not built.
+- No committed secrets found (`.env.example` has empty values).
 
 ## The idea in one paragraph
 
@@ -271,77 +284,3 @@ kept in the database, not in application code:
   reaches a stylesheet, and an invalid stored theme falls back to the default
   rather than breaking a page.
 - **IP addresses are never stored** — rate limiting uses a per-app salted hash.
-
-## Running it
-
-```bash
-npm install
-
-# 1. Create a Supabase project, then:
-cp .env.example .env.local     # fill in the URL and anon key
-
-# 2. Apply the schema (Supabase SQL editor, or the CLI):
-#    every file in supabase/migrations, in order.
-#    0005 and 0006 seed the apps and layouts that ship with the platform.
-#    0008 adds AI-generation rate limiting; 0009 adds per-account AI credentials.
-#    Both are optional features, safe to apply either way.
-
-npm run dev
-```
-
-```bash
-npm test          # runtime, manifest, theme, layout and builder validation
-npm run db:test   # applies every migration to a throwaway Postgres and
-                  # exercises the security policies as anon and as another user
-npm run typecheck
-npm run build
-```
-
-## Project layout
-
-```
-src/lib/modules/spec.ts          The manifest contract — the heart of the platform
-src/lib/modules/catalogue.ts     Reads modules from the database
-src/lib/modules/derive.ts        Turns a builder draft into a validated manifest
-src/lib/modules/templates.ts     The template registry the builder reads
-src/lib/modules/builtins.ts      Seed source for the apps that ship
-src/lib/runtime/values.ts        Server-side validation for every write
-src/lib/runtime/embeds.ts        The embed allowlist
-src/lib/theme/spec.ts            The theme contract and its presets
-src/lib/theme/templates.ts       Reusable layouts, including the built-ins
-src/components/runtime/          Generates admin UI from a manifest
-src/components/public/templates/ The ten public templates the runtime owns
-src/components/design/           The page studio: theme, blocks, layouts
-src/components/build/            The manual app builder, plus the describe-it chat and voice input
-src/lib/ai/providers.ts          The provider registry — data, not a hardwired switch
-src/lib/ai/resolve-model.ts      Turns any provider config into one uniform LanguageModel
-src/lib/ai/resolve-config.ts     Personal credential first, platform env fallback second
-src/lib/ai/draft-schema.ts       What the model may propose — reuses the real spec's own enums
-src/lib/ai/generate.ts           The one, provider-agnostic generation call
-src/components/settings/         Per-account AI provider configuration
-scripts/                         Seed generators and the database test runner
-supabase/tests/                  Database security tests
-src/modules/<id>/manifest.ts     The apps themselves — declarations only
-src/app/dashboard/               Owner-facing screens and server actions
-src/components/ghost/            My Ghost panel (calls gcr-api-clean /api/nodes)
-src/lib/supabase/                Browser and server Supabase clients (anon key only)
-src/proxy.ts                     Session refresh; sends logged-out visitors from /dashboard to /login
-src/lib/demo/page.ts             Sample content for /preview
-src/app/u/[handle]/              The public layer
-src/app/preview/                 A live example of the public front end
-supabase/migrations/             Schema and Row Level Security
-```
-
-## Deliberately not built yet
-
-- **Generating from an existing document or spreadsheet.** Only a plain-
-  language description drives generation today.
-- **Per-request model swapping.** A model override string is supported per
-  credential (or per platform env var), but there is no picker over available
-  models within a provider.
-- **Custom code modules.** For rendering the templates cannot express, a
-  sandboxed module type with scoped capabilities.
-- **Payments.** Author, price and pricing model already exist on listings.
-- **Cross-app interop.** Shared entities and an event bus, so apps compose
-  through the platform rather than calling each other directly.
-- **Teams.** Today one account is one owner.
